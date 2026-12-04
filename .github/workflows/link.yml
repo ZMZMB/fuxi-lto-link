@@ -57,9 +57,18 @@ jobs:
           print('indexed package files:', len(files))
           OUT = re.compile(r'(justlto\.tmp\.o|/justlto\.o|/lto\.o|/dummy\.o|unstripped.*noctf)$')
 
-          def map_part(c):
+                    CANDS = [os.path.join(PKG, 'lto-obj', 'RELEASE_ARM64_BCM2837'),
+                   os.path.join(PKG, 'lto-obj'),
+                   PKG]
+
+def map_part(c):
               c = c.strip()
               if not c.startswith('/'):
+                  if re.search(r'\.(o|filelist|exp|plist|a)$', c):
+                      for cd in CANDS:
+                          fp = os.path.join(cd, c)
+                          if os.path.exists(fp):
+                              return fp, True
                   return c, True
               if os.path.exists(c):
                   return c, True
@@ -79,7 +88,7 @@ jobs:
               out = []
               miss = []
               for i, ln in enumerate(lines):
-                  if '/' in ln:
+                  if '/' in ln or not is_cmd:
                       if is_cmd and ln.startswith('-L') and len(ln) > 2:
                           b = ln[2:].rstrip('/').split('/')[-1]
                           tgt = os.path.join(PKG, 'archives', 'fakeroot-' + b)
