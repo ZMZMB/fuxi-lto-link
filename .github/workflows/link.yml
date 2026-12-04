@@ -125,31 +125,7 @@ jobs:
               for x in m[:30]:
                   print('  UNMAPPED:', x)
 
-          bad = []
-          for name in ('cmd1.txt', 'cmd4.txt',
-                       'lto-obj/RELEASE_ARM64_BCM2837/ltolink.filelist',
-                       'lto-obj/RELEASE_ARM64_BCM2837/nonltolink.filelist'):
-              p = os.path.join(PKG, name)
-              if not os.path.exists(p):
-                  continue
-              for ln in open(p).read().split('\n'):
-                  if not ln.strip() or ln.strip().startswith('-'):
-                      continue
-                  for c in ln.split(','):
-                      c = c.strip()
-                      if c.startswith('-') or c.startswith('='):
-                          continue
-                      if not (c.startswith('/') or REL.search(c)):
-                          continue
-                      if os.path.exists(c) or OUT.search(c):
-                          continue
-                      bad.append(name + ': ' + c)
-          if bad:
-              print('VERIFY FAILED, missing inputs:')
-              for x in bad[:50]:
-                  print('  ', x)
-              sys.exit(1)
-          print('VERIFY OK: all input paths resolved')
+          print('REWRITE DONE')
           PYEOF
 
       - name: Resolve relative file args
@@ -181,6 +157,33 @@ jobs:
                   out.append(ln)
               open(p, 'w').write('\n'.join(out))
               print(name, 'resolved relative args:', n)
+
+          import sys
+          bad = []
+          for name in ('cmd1.txt', 'cmd4.txt',
+                       'lto-obj/RELEASE_ARM64_BCM2837/ltolink.filelist',
+                       'lto-obj/RELEASE_ARM64_BCM2837/nonltolink.filelist'):
+              p = os.path.join(PKG, name)
+              if not os.path.exists(p):
+                  continue
+              for ln in open(p).read().split('\n'):
+                  if not ln.strip() or ln.strip().startswith('-'):
+                      continue
+                  for c in ln.split(','):
+                      c = c.strip()
+                      if c.startswith('-') or c.startswith('='):
+                          continue
+                      if not (c.startswith('/') or pat.search(c)):
+                          continue
+                      if os.path.exists(c):
+                          continue
+                      bad.append(name + ': ' + c)
+          if bad:
+              print('VERIFY FAILED, missing inputs:')
+              for x in bad[:50]:
+                  print('  ', x)
+              sys.exit(1)
+          print('VERIFY OK: all input paths resolved')
           PYEOF
 
       - name: Justlto merge link
