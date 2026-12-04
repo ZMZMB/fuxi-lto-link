@@ -144,10 +144,10 @@ jobs:
       - name: Justlto merge link
         run: |
           set -e
-          mapfile -t A < /root/ghlink-pkg/cmd1.txt
+          mapfile -t A < <(grep -v "^===" /root/ghlink-pkg/cmd1.txt)
           echo "cmd1 lines: ${#A[@]}"
           export LD_LIBRARY_PATH=/root/lto-toolchain/lib
-          if [ -x "${A[0]}" ]; then "${A[@]}"; else /root/lto-toolchain/bin/ld "${A[@]}"; fi
+          /root/lto-toolchain/bin/ld "${A[@]}"
           J=$(awk 'p{print; exit} $0=="-object_path_lto"{p=1}' /root/ghlink-pkg/cmd1.txt)
           echo "justlto output: $J"
           if [ -d "$J" ]; then echo "justlto.o is a directory with $(ls "$J" | wc -l) files"; du -sh "$J"; elif [ -f "$J" ]; then ls -la "$J"; else echo "WARNING: justlto output missing"; fi
@@ -183,10 +183,10 @@ jobs:
       - name: Final kernel link
         run: |
           set -e
-          mapfile -t A < /root/ghlink-pkg/cmd4.txt
+          mapfile -t A < <(grep -v "^===" /root/ghlink-pkg/cmd4.txt)
           echo "cmd4 lines: ${#A[@]}"
           export LD_LIBRARY_PATH=/root/lto-toolchain/lib
-          if [ -x "${A[0]}" ]; then "${A[@]}"; else /root/lto-toolchain/bin/ld "${A[@]}"; fi
+          /root/lto-toolchain/bin/ld "${A[@]}"
           O=$(awk 'p{print; exit} $0=="-o"{p=1}' /root/ghlink-pkg/cmd4.txt)
           echo "kernel output: $O"
           ls -la "$O"
