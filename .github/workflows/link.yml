@@ -141,6 +141,36 @@ jobs:
           print('VERIFY OK: all input paths resolved')
           PYEOF
 
+      - name: Resolve relative file args
+        run: |
+          python3 - <<'PYEOF'
+          import os, re
+          PKG = '/root/ghlink-pkg'
+          CANDS = [os.path.join(PKG, 'lto-obj', 'RELEASE_ARM64_BCM2837'),
+                   os.path.join(PKG, 'lto-obj'),
+                   PKG]
+          pat = re.compile(r'\.(o|filelist|exp|plist|a)$')
+          for name in ('cmd1.txt', 'cmd4.txt'):
+              p = os.path.join(PKG, name)
+              lines = open(p).read().split('\n')
+              out = []
+              n = 0
+              for ln in lines:
+                  if ln and not ln.startswith('-') and not ln.startswith('/') and pat.search(ln):
+                      hit = None
+                      for c in CANDS:
+                          fp = os.path.join(c, ln)
+                          if os.path.exists(fp):
+                              hit = fp
+                              break
+                      if hit:
+                          out.append(hit)
+                          n += 1
+                          continue
+                  out.append(ln)
+              open(p, 'w').write('\n'.join(out))
+              print(name, 'resolved relative args:', n)
+          PYEOF
       - name: Justlto merge link
         run: |
           set -e
