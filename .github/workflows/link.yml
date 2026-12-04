@@ -137,6 +137,7 @@ jobs:
                    os.path.join(PKG, 'lto-obj'),
                    PKG]
           pat = re.compile(r'\.(o|filelist|exp|plist|a)$')
+          OUT = re.compile(r'(justlto\.tmp\.o|/justlto\.o|/lto\.o|/dummy\.o|unstripped.*noctf)$')
           for name in ('cmd1.txt', 'cmd4.txt'):
               p = os.path.join(PKG, name)
               lines = open(p).read().split('\n')
@@ -175,7 +176,7 @@ jobs:
                           continue
                       if not (c.startswith('/') or pat.search(c)):
                           continue
-                      if os.path.exists(c):
+                      if os.path.exists(c) or OUT.search(c):
                           continue
                       bad.append(name + ': ' + c)
           if bad:
