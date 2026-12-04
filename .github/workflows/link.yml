@@ -56,15 +56,15 @@ jobs:
                   files.setdefault(rel, os.path.join(root, f))
           print('indexed package files:', len(files))
           OUT = re.compile(r'(justlto\.tmp\.o|/justlto\.o|/lto\.o|/dummy\.o|unstripped.*noctf)$')
-
-                    CANDS = [os.path.join(PKG, 'lto-obj', 'RELEASE_ARM64_BCM2837'),
+          REL = re.compile(r'\.(o|filelist|exp|plist|a)$')
+          CANDS = [os.path.join(PKG, 'lto-obj', 'RELEASE_ARM64_BCM2837'),
                    os.path.join(PKG, 'lto-obj'),
                    PKG]
 
-def map_part(c):
+          def map_part(c):
               c = c.strip()
               if not c.startswith('/'):
-                  if re.search(r'\.(o|filelist|exp|plist|a)$', c):
+                  if REL.search(c):
                       for cd in CANDS:
                           fp = os.path.join(cd, c)
                           if os.path.exists(fp):
@@ -133,11 +133,13 @@ def map_part(c):
               if not os.path.exists(p):
                   continue
               for ln in open(p).read().split('\n'):
-                  if '/' not in ln:
+                  if not ln.strip() or ln.strip().startswith('-'):
                       continue
                   for c in ln.split(','):
                       c = c.strip()
-                      if c.startswith('-') or not c.startswith('/'):
+                      if c.startswith('-') or c.startswith('='):
+                          continue
+                      if not (c.startswith('/') or REL.search(c)):
                           continue
                       if os.path.exists(c) or OUT.search(c):
                           continue
@@ -180,6 +182,7 @@ def map_part(c):
               open(p, 'w').write('\n'.join(out))
               print(name, 'resolved relative args:', n)
           PYEOF
+
       - name: Justlto merge link
         run: |
           set -e
@@ -218,7 +221,7 @@ def map_part(c):
           open('/root/ghlink-pkg/cmd4.txt', 'w').write('\n'.join(out))
           print('replaced dummy.o with', replaced, 'real inputs')
           PYEOF
-          grep -c '\.o$' /root/ghlink-pkg/cmd4.txt || true
+
       - name: Final kernel link
         run: |
           set -e
