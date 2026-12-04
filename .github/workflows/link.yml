@@ -31,8 +31,13 @@ jobs:
       - name: Install ld runtime deps
         run: |
           sudo apt-get update -qq || true
-          sudo apt-get install -y -qq libbsd0 libmd0 || true
+          sudo apt-get install -y -qq libbsd0 libmd0 libxml2 libedit2 libzstd1 liblzma5 libffi8 libtinfo6 zlib1g || true
+          echo '--- ldd ld ---'
           ldd /root/ghlink-pkg/ldbin/ld || true
+          echo '--- ldd libLTO ---'
+          ldd /root/ghlink-pkg/lto-lib/libLTO.so.24.0git || true
+          echo '--- python dlopen libLTO ---'
+          python3 -c "import ctypes; ctypes.CDLL('/root/ghlink-pkg/lto-lib/libLTO.so.24.0git'); print('dlopen OK')" || true
           LD_LIBRARY_PATH=/root/ghlink-pkg/lto-lib /root/ghlink-pkg/ldbin/ld -v
 
       - name: Place ld at original path
