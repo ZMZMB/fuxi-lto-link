@@ -38,10 +38,12 @@ jobs:
       - name: Place ld at original path
         run: |
           set -e
-          mkdir -p /root/lto-toolchain/bin /root/lto-toolchain/lib
+          mkdir -p /root/lto-toolchain/bin /root/lto-toolchain/lib /root/lto-toolchain/lib/llvm
           cp /root/ghlink-pkg/ldbin/ld /root/lto-toolchain/bin/ld
           chmod +x /root/lto-toolchain/bin/ld
           cp /root/ghlink-pkg/lto-lib/* /root/lto-toolchain/lib/
+          cp /root/ghlink-pkg/lto-lib/libLTO.so.24.0git /root/lto-toolchain/lib/llvm/libLTO.so
+          LD_LIBRARY_PATH=/root/lto-toolchain/lib ls -l /root/lto-toolchain/lib/llvm/
           LD_LIBRARY_PATH=/root/lto-toolchain/lib /root/lto-toolchain/bin/ld -v
 
       - name: Rewrite paths by suffix matching
