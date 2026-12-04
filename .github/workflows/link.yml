@@ -207,6 +207,9 @@ jobs:
           echo '--- ldd -r libLTO (undefined syms check) ---'
           ldd -r /root/lto-toolchain/lib/llvm/libLTO.so || true
           sudo apt-get install -y -qq strace || true
+          J=$(awk 'p{print; exit} $0=="-object_path_lto"{p=1}' /root/ghlink-pkg/cmd1.txt)
+          echo "justlto output dir: $(dirname "$J")"
+          mkdir -p "$(dirname "$J")"
           strace -f -o /tmp/ld.strace /root/lto-toolchain/bin/ld "${A[@]}" || true
           echo '--- strace libLTO lines ---'
           grep -iE 'libLTO|lib/llvm' /tmp/ld.strace | head -40 || true
@@ -250,8 +253,10 @@ jobs:
           mapfile -t A < <(grep -v "^===" /root/ghlink-pkg/cmd4.txt)
           echo "cmd4 lines: ${#A[@]}"
           export LD_LIBRARY_PATH=/root/lto-toolchain/lib
-          /root/lto-toolchain/bin/ld "${A[@]}"
           O=$(awk 'p{print; exit} $0=="-o"{p=1}' /root/ghlink-pkg/cmd4.txt)
+          echo "kernel output dir: $(dirname "$O")"
+          mkdir -p "$(dirname "$O")"
+          /root/lto-toolchain/bin/ld "${A[@]}"
           echo "kernel output: $O"
           ls -la "$O"
           file "$O" || true
