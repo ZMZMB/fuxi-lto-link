@@ -55,7 +55,7 @@ jobs:
                   rel = os.path.relpath(os.path.join(root, f), PKG)
                   files.setdefault(rel, os.path.join(root, f))
           print('indexed package files:', len(files))
-          OUT = re.compile(r'(justlto\.tmp\.o|/justlto\.o|/lto\.o|unstripped.*noctf)$')
+          OUT = re.compile(r'(justlto\.tmp\.o|/justlto\.o|/lto\.o|/dummy\.o|unstripped.*noctf)$')
 
           def map_part(c):
               c = c.strip()
@@ -152,6 +152,34 @@ jobs:
           echo "justlto output: $J"
           if [ -d "$J" ]; then echo "justlto.o is a directory with $(ls "$J" | wc -l) files"; du -sh "$J"; elif [ -f "$J" ]; then ls -la "$J"; else echo "WARNING: justlto output missing"; fi
 
+      - name: Patch cmd4 justlto inputs
+        run: |
+          python3 - <<'PYEOF'
+          import os, glob
+          lines = open('/root/ghlink-pkg/cmd1.txt').read().split('\n')
+          J = None
+          for i, l in enumerate(lines):
+              if l == '-object_path_lto':
+                  J = lines[i+1]
+          print('justlto output path:', J, 'isdir:', os.path.isdir(J))
+          c4 = open('/root/ghlink-pkg/cmd4.txt').read().split('\n')
+          out = []
+          replaced = 0
+          for l in c4:
+              if l.rstrip().endswith('/dummy.o') and 'justlto.o' in l:
+                  if os.path.isdir(J):
+                      fs = sorted(glob.glob(os.path.join(J, '*.o')))
+                      out.extend(fs)
+                      replaced += len(fs)
+                  else:
+                      out.append(J)
+                      replaced += 1
+              else:
+                  out.append(l)
+          open('/root/ghlink-pkg/cmd4.txt', 'w').write('\n'.join(out))
+          print('replaced dummy.o with', replaced, 'real inputs')
+          PYEOF
+          grep -c '\.o$' /root/ghlink-pkg/cmd4.txt || true
       - name: Final kernel link
         run: |
           set -e
