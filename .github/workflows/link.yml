@@ -1,0 +1,167 @@
+name: fuxi-lto-link
+on:
+  workflow_dispatch:
+
+jobs:
+  link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Download package
+        run: |
+          curl -fL --retry 5 --retry-delay 5 -o /tmp/pkg.tar.zst https://aka.doubaocdn.com/s/P0zFMcpVyL
+          ls -l /tmp/pkg.tar.zst
+          echo "4632e7c3c4a139e678b5ba5eefd6aa6d662e285edba92ebeaab61d307ce54909  /tmp/pkg.tar.zst" | sha256sum -c
+
+      - name: Extract
+        run: |
+          sudo mkdir -p /root
+          sudo tar -I zstd -xf /tmp/pkg.tar.zst -C /root
+          sudo chown -R runner:runner /root
+          du -sh /root/ghlink-pkg
+          ls /root/ghlink-pkg
+
+      - name: Install ld runtime deps
+        run: |
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq libbsd0 libmd0 || true
+          ldd /root/ghlink-pkg/ldbin/ld || true
+          LD_LIBRARY_PATH=/root/ghlink-pkg/lto-lib /root/ghlink-pkg/ldbin/ld -v
+
+      - name: Place ld at original path
+        run: |
+          set -e
+          mkdir -p /root/lto-toolchain/bin /root/lto-toolchain/lib
+          cp /root/ghlink-pkg/ldbin/ld /root/lto-toolchain/bin/ld
+          chmod +x /root/lto-toolchain/bin/ld
+          cp /root/ghlink-pkg/lto-lib/* /root/lto-toolchain/lib/
+          LD_LIBRARY_PATH=/root/lto-toolchain/lib /root/lto-toolchain/bin/ld -v
+
+      - name: Rewrite paths by suffix matching
+        run: |
+          python3 - <<'PYEOF'
+          import os, re, sys
+          PKG = '/root/ghlink-pkg'
+          files = {}
+          for root, d, fs in os.walk(PKG):
+              for f in fs:
+                  rel = os.path.relpath(os.path.join(root, f), PKG)
+                  files.setdefault(rel, os.path.join(root, f))
+          print('indexed package files:', len(files))
+          OUT = re.compile(r'(justlto\.tmp\.o|/justlto\.o|/lto\.o|unstripped.*noctf)$')
+
+          def map_part(c):
+              c = c.strip()
+              if not c.startswith('/'):
+                  return c, True
+              if os.path.exists(c):
+                  return c, True
+              parts = [p for p in c.strip('/').split('/') if p]
+              for n in range(1, len(parts) + 1):
+                  suf = '/'.join(parts[-n:])
+                  hits = [k for k in files if k == suf or k.endswith('/' + suf)]
+                  if len(hits) == 1:
+                      return files[hits[0]], True
+                  if len(hits) > 1:
+                      continue
+              return c, bool(OUT.search(c))
+
+          def rewrite(path, is_cmd=False):
+              text = open(path).read()
+              lines = text.split('\n')
+              out = []
+              miss = []
+              for i, ln in enumerate(lines):
+                  if '/' in ln:
+                      if is_cmd and ln.startswith('-L') and len(ln) > 2:
+                          b = ln[2:].rstrip('/').split('/')[-1]
+                          tgt = os.path.join(PKG, 'archives', 'fakeroot-' + b)
+                          if b in ('kernel', 'platform') and os.path.isdir(tgt):
+                              out.append('-L' + tgt)
+                              continue
+                      if is_cmd and out and out[-1] == '-L':
+                          b = ln.rstrip('/').split('/')[-1]
+                          tgt = os.path.join(PKG, 'archives', 'fakeroot-' + b)
+                          if b in ('kernel', 'platform') and os.path.isdir(tgt):
+                              out.append(tgt)
+                              continue
+                      comps = ln.split(',')
+                      new = []
+                      for c in comps:
+                          m, ok = map_part(c)
+                          new.append(m)
+                          if not ok:
+                              miss.append(c)
+                      ln = ','.join(new)
+                  out.append(ln)
+              open(path, 'w').write('\n'.join(out))
+              return miss
+
+          for name, is_cmd in (('cmd1.txt', True), ('cmd4.txt', True),
+                               ('lto-obj/RELEASE_ARM64_BCM2837/ltolink.filelist', False),
+                               ('lto-obj/RELEASE_ARM64_BCM2837/nonltolink.filelist', False)):
+              p = os.path.join(PKG, name)
+              if not os.path.exists(p):
+                  print('WARN missing file:', name)
+                  continue
+              m = rewrite(p, is_cmd)
+              print(name, 'unmapped:', len(m))
+              for x in m[:30]:
+                  print('  UNMAPPED:', x)
+
+          bad = []
+          for name in ('cmd1.txt', 'cmd4.txt',
+                       'lto-obj/RELEASE_ARM64_BCM2837/ltolink.filelist',
+                       'lto-obj/RELEASE_ARM64_BCM2837/nonltolink.filelist'):
+              p = os.path.join(PKG, name)
+              if not os.path.exists(p):
+                  continue
+              for ln in open(p).read().split('\n'):
+                  if '/' not in ln:
+                      continue
+                  for c in ln.split(','):
+                      c = c.strip()
+                      if c.startswith('-') or not c.startswith('/'):
+                          continue
+                      if os.path.exists(c) or OUT.search(c):
+                          continue
+                      bad.append(name + ': ' + c)
+          if bad:
+              print('VERIFY FAILED, missing inputs:')
+              for x in bad[:50]:
+                  print('  ', x)
+              sys.exit(1)
+          print('VERIFY OK: all input paths resolved')
+          PYEOF
+
+      - name: Justlto merge link
+        run: |
+          set -e
+          mapfile -t A < /root/ghlink-pkg/cmd1.txt
+          echo "cmd1 lines: ${#A[@]}"
+          export LD_LIBRARY_PATH=/root/lto-toolchain/lib
+          if [ -x "${A[0]}" ]; then "${A[@]}"; else /root/lto-toolchain/bin/ld "${A[@]}"; fi
+          J=$(awk 'p{print; exit} $0=="-object_path_lto"{p=1}' /root/ghlink-pkg/cmd1.txt)
+          echo "justlto output: $J"
+          if [ -d "$J" ]; then echo "justlto.o is a directory with $(ls "$J" | wc -l) files"; du -sh "$J"; elif [ -f "$J" ]; then ls -la "$J"; else echo "WARNING: justlto output missing"; fi
+
+      - name: Final kernel link
+        run: |
+          set -e
+          mapfile -t A < /root/ghlink-pkg/cmd4.txt
+          echo "cmd4 lines: ${#A[@]}"
+          export LD_LIBRARY_PATH=/root/lto-toolchain/lib
+          if [ -x "${A[0]}" ]; then "${A[@]}"; else /root/lto-toolchain/bin/ld "${A[@]}"; fi
+          O=$(awk 'p{print; exit} $0=="-o"{p=1}' /root/ghlink-pkg/cmd4.txt)
+          echo "kernel output: $O"
+          ls -la "$O"
+          file "$O" || true
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp "$O" "$GITHUB_WORKSPACE/out/"
+
+      - name: Upload kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: mach-release-bcm2837-unstripped-noctf
+          path: out/
+          if-no-files-found: error
