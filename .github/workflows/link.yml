@@ -259,7 +259,7 @@ jobs:
           unsigned long long native_legacy_swapstat = 0;
           unsigned long long unixnu_calendar_set_hook = 0;
           CEOF
-          (sudo apt-get install -y -qq clang >/dev/null 2>&1 && clang --target=arm64e-apple-macos11 -c /tmp/stub.c -o "$STUB") || true
+          (sudo apt-get install -y -qq clang >/dev/null 2>&1 && clang --target=arm64e-apple-ios17.0.0 -c /tmp/stub.c -o "$STUB") || true
           if [ ! -s "$STUB" ]; then
             cat > /tmp/mkstub.py <<'PYEOF'
           import struct, sys
