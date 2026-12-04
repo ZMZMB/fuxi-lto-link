@@ -48,6 +48,8 @@ jobs:
           chmod +x /root/lto-toolchain/bin/ld
           cp /root/ghlink-pkg/lto-lib/* /root/lto-toolchain/lib/
           cp /root/ghlink-pkg/lto-lib/libLTO.so.24.0git /root/lto-toolchain/lib/llvm/libLTO.so
+          ln -sf /root/lto-toolchain/lib/libLTO.so.24.0git /root/lto-toolchain/lib/libLTO.so
+          ls -l /root/lto-toolchain/lib/
           LD_LIBRARY_PATH=/root/lto-toolchain/lib ls -l /root/lto-toolchain/lib/llvm/
           LD_LIBRARY_PATH=/root/lto-toolchain/lib /root/lto-toolchain/bin/ld -v
 
