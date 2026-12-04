@@ -293,9 +293,6 @@ jobs:
             python3 /tmp/mkstub.py "$STUB"
           fi
           echo "stub object:"; ls -la "$STUB"; file "$STUB" || true
-          for s in ___cxa_atexit __ZN13OSValueObjectIiE9MetaClassC1Ev _boot_log_tick _native_legacy_swapstat _unixnu_calendar_set_hook; do
-            printf -- '-U\n%s\n' "$s" >> /root/ghlink-pkg/cmd4.txt
-          done
           printf '%s\n' "$STUB" >> /root/ghlink-pkg/cmd4.txt
           mapfile -t A < <(grep -v "^===" /root/ghlink-pkg/cmd4.txt)
           echo "cmd4 lines: ${#A[@]}"
