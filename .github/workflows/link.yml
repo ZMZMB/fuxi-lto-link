@@ -253,8 +253,8 @@ jobs:
           STUB=/root/ghlink-pkg/stubs.o
           rm -f "$STUB"
           cat > /tmp/stub.c <<'CEOF'
-          int ___cxa_atexit(void (*f)(void *), void *p, void *d) { (void)f; (void)p; (void)d; return 0; }
-          void __ZN13OSValueObjectIiE9MetaClassC1Ev(void) {}
+          int __cxa_atexit(void (*f)(void *), void *p, void *d) { (void)f; (void)p; (void)d; return 0; }
+          void _ZN13OSValueObjectIiE9MetaClassC1Ev(void) {}
           unsigned long long boot_log_tick = 0;
           unsigned long long native_legacy_swapstat = 0;
           unsigned long long unixnu_calendar_set_hook = 0;
