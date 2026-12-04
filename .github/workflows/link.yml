@@ -20,6 +20,11 @@ jobs:
           sudo mkdir -p /root
           sudo tar -I zstd -xf /tmp/pkg.tar.zst -C /root
           sudo chown -R runner:runner /root
+          if [ ! -d /root/ghlink-pkg ]; then
+            D=$(dirname "$(find /root /tmp /home -name cmd4.txt 2>/dev/null | head -1)")
+            echo "detected package dir: $D"
+            ln -sfn "$D" /root/ghlink-pkg
+          fi
           du -sh /root/ghlink-pkg
           ls /root/ghlink-pkg
 
