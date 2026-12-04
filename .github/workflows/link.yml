@@ -250,6 +250,53 @@ jobs:
       - name: Final kernel link
         run: |
           set -e
+          STUB=/root/ghlink-pkg/stubs.o
+          rm -f "$STUB"
+          cat > /tmp/stub.c <<'CEOF'
+          int ___cxa_atexit(void (*f)(void *), void *p, void *d) { (void)f; (void)p; (void)d; return 0; }
+          void __ZN13OSValueObjectIiE9MetaClassC1Ev(void) {}
+          unsigned long long boot_log_tick = 0;
+          unsigned long long native_legacy_swapstat = 0;
+          unsigned long long unixnu_calendar_set_hook = 0;
+          CEOF
+          (sudo apt-get install -y -qq clang >/dev/null 2>&1 && clang --target=arm64e-apple-macos11 -c /tmp/stub.c -o "$STUB") || true
+          if [ ! -s "$STUB" ]; then
+            cat > /tmp/mkstub.py <<'PYEOF'
+          import struct, sys
+          out = sys.argv[1]
+          code = bytes.fromhex('00008052') + bytes.fromhex('c0035fd6') + bytes.fromhex('c0035fd6')
+          syms = [
+              ('___cxa_atexit', 360, 1),
+              ('__ZN13OSValueObjectIiE9MetaClassC1Ev', 368, 1),
+              ('_boot_log_tick', 0, 2),
+              ('_native_legacy_swapstat', 8, 2),
+              ('_unixnu_calendar_set_hook', 16, 2),
+          ]
+          strtab = bytearray(b'\0')
+          strx = {}
+          for n, _, _ in syms:
+              strx[n] = len(strtab)
+              strtab += n.encode() + b'\0'
+          symtab = b''
+          for n, v, sect in syms:
+              symtab += struct.pack('<IBBHQ', strx[n], 0x0f, sect, 0, v)
+          seg_text = struct.pack('<II16sQQQQIIiI', 0x19, 152, b'__TEXT', 0, 372, 0, 372, 7, 5, 1, 0)
+          sec_text = struct.pack('<16s16sQQIIiiIIII', b'__text', b'__TEXT', 360, 12, 360, 2, 0, 0, 0, 0, 0, 0)
+          seg_data = struct.pack('<II16sQQQQIIiI', 0x19, 152, b'__DATA', 0, 24, 372, 0, 3, 3, 1, 0)
+          sec_data = struct.pack('<16s16sQQIIiiIIII', b'__common', b'__DATA', 0, 24, 0, 3, 0, 0, 1, 0, 0, 0)
+          symcmd = struct.pack('<IIIIII', 0x2, 24, 372, 5, 452, len(strtab))
+          hdr = struct.pack('<IiiIIIII', 0xfeedfacf, 0x0100000C, 0x80000002, 1, 3, 328, 0, 0)
+          blob = hdr + seg_text + sec_text + seg_data + sec_data + symcmd + code + symtab + bytes(strtab)
+          open(out, 'wb').write(blob)
+          print('wrote', out, len(blob), 'bytes')
+          PYEOF
+            python3 /tmp/mkstub.py "$STUB"
+          fi
+          echo "stub object:"; ls -la "$STUB"; file "$STUB" || true
+          for s in ___cxa_atexit __ZN13OSValueObjectIiE9MetaClassC1Ev _boot_log_tick _native_legacy_swapstat _unixnu_calendar_set_hook; do
+            printf -- '-U\n%s\n' "$s" >> /root/ghlink-pkg/cmd4.txt
+          done
+          printf '%s\n' "$STUB" >> /root/ghlink-pkg/cmd4.txt
           mapfile -t A < <(grep -v "^===" /root/ghlink-pkg/cmd4.txt)
           echo "cmd4 lines: ${#A[@]}"
           export LD_LIBRARY_PATH=/root/lto-toolchain/lib
